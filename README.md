@@ -7,4 +7,3 @@ The code is split into `board.py`, `pieces.py`, `player.py`, and `notation.py`;
 
 Missing Features:
 Logic for pieces if they are pinned,
-Castling

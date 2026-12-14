@@ -35,6 +35,8 @@ class ChessPiece:
 
         row, column = destination_position
         original_board = listCopy(board_grid)
+        original_position = (self.ypos, self.xpos)
+        captured_piece = board_grid[row][column]
         if self.enPassant(row, column, board_grid):
             self.move(row, column, board_grid)
             return True
@@ -52,12 +54,21 @@ class ChessPiece:
             game_board.pM = [[], []]
             game_board.board = listCopy(original_board)
             board_grid = listCopy(original_board)
+            game_board.updatePos()
             game_board.updateVis(players, player_index)
             players[player_index].check = False
             return False
 
         if move_result:
             game_board.board = board_grid
+            game_board.updateCastlingRights(
+                players,
+                player_index,
+                self,
+                original_position,
+                captured_piece,
+                (row, column),
+            )
             game_board.updateVis(players, player_index)
             print(
                 move_result,
@@ -369,6 +380,12 @@ class King(ChessPiece):
         self.check = False
 
     def checkMove(self, row, column, board_grid, game_board, players, player_index):
+        if row == self.ypos and abs(column - self.xpos) == 2:
+            if game_board.canCastle(self, column, players, player_index):
+                game_board.castleKing(self, column, players[player_index].colour)
+                return "King"
+            return False
+
         # The king position is mirrored because the board is flipped between turns.
         mirrored_king_position = (7 - self.xpos, 7 - self.ypos)
         if mirrored_king_position in game_board.pM[player_index]:

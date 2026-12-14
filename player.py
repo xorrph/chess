@@ -3,6 +3,8 @@ class player():
         self.colour = colour
         self.points = 0
         self.check = False
+        self.can_castle_kingside = True
+        self.can_castle_queenside = True
 
     
 

@@ -34,6 +34,42 @@ class board():
                 if isinstance(piece, Pawn) and piece is not moved_piece:
                     piece.can_be_captured_en_passant = False
 
+    def updateCastlingRights(
+        self, players, player_index, moved_piece, origin, captured_piece, capture_position
+    ):
+        active_player = players[player_index]
+        active_colour = active_player.colour
+
+        if isinstance(moved_piece, King):
+            active_player.can_castle_kingside = False
+            active_player.can_castle_queenside = False
+        elif isinstance(moved_piece, Rook) and origin[0] == 7:
+            kingside_rook_column = 7 if active_colour == "w" else 0
+            queenside_rook_column = 0 if active_colour == "w" else 7
+            if origin[1] == kingside_rook_column:
+                active_player.can_castle_kingside = False
+            elif origin[1] == queenside_rook_column:
+                active_player.can_castle_queenside = False
+
+        if not isinstance(captured_piece, Rook) or capture_position[0] != 0:
+            return
+
+        captured_player = None
+        for player in players:
+            if player.colour == captured_piece.colour:
+                captured_player = player
+                break
+        if captured_player is None:
+            return
+
+        # The opponent is on the far rank, whose files are reversed for black's turn.
+        kingside_rook_column = 0 if active_colour == "b" else 7
+        queenside_rook_column = 7 if active_colour == "b" else 0
+        if capture_position[1] == kingside_rook_column:
+            captured_player.can_castle_kingside = False
+        elif capture_position[1] == queenside_rook_column:
+            captured_player.can_castle_queenside = False
+
     def isInCheck(self, colour):
         king = self.findKing(colour)
         if king is None:
@@ -87,6 +123,12 @@ class board():
                             if not move_is_valid and not en_passant:
                                 continue
                         elif isinstance(piece, King):
+                            if row == target_row and abs(target_column - column) == 2:
+                                if self.canCastle(
+                                    piece, target_column, players, player_index
+                                ):
+                                    return True
+                                continue
                             if (
                                 abs(target_row - row) > 1
                                 or abs(target_column - column) > 1
@@ -127,6 +169,92 @@ class board():
             and adjacent_piece.colour != piece.colour
             and adjacent_piece.can_be_captured_en_passant
         )
+
+    def canCastle(self, king, destination_column, players, player_index):
+        active_player = players[player_index]
+        active_colour = active_player.colour
+        starting_column = 4 if active_colour == "w" else 3
+        if king.ypos != 7 or king.xpos != starting_column:
+            return False
+
+        direction = 1 if destination_column > king.xpos else -1
+        is_kingside = direction == (1 if active_colour == "w" else -1)
+        if is_kingside:
+            if not active_player.can_castle_kingside:
+                return False
+            rook_column = 7 if active_colour == "w" else 0
+        else:
+            if not active_player.can_castle_queenside:
+                return False
+            rook_column = 0 if active_colour == "w" else 7
+
+        rook = self.board[7][rook_column]
+        if not isinstance(rook, Rook) or rook.colour != active_colour:
+            return False
+        if any(
+            self.board[7][column] != self.empty
+            for column in range(
+                min(king.xpos, rook_column) + 1, max(king.xpos, rook_column)
+            )
+        ):
+            return False
+        if self.isInCheck(active_colour):
+            return False
+
+        intermediate_column = king.xpos + direction
+        if not self.moveKeepsKingSafe(
+            king,
+            7,
+            intermediate_column,
+            active_colour,
+            (7, intermediate_column),
+        ):
+            return False
+        return self.castleKeepsKingSafe(
+            king, rook, destination_column, rook_column, direction, active_colour
+        )
+
+    def castleKeepsKingSafe(
+        self, king, rook, destination_column, rook_column, direction, active_colour
+    ):
+        original_board = [row[:] for row in self.board]
+        king_position = (king.ypos, king.xpos)
+        rook_position = (rook.ypos, rook.xpos)
+        rook_destination_column = destination_column - direction
+
+        self.board[king_position[0]][king_position[1]] = self.empty
+        self.board[7][rook_column] = self.empty
+        self.board[7][destination_column] = king
+        self.board[7][rook_destination_column] = rook
+        king.ypos, king.xpos = 7, destination_column
+        rook.ypos, rook.xpos = 7, rook_destination_column
+
+        opponent_colour = "b" if active_colour == "w" else "w"
+        king_is_safe = not self.isSquareAttacked(
+            king.ypos, king.xpos, opponent_colour, active_colour
+        )
+
+        self.board[:] = original_board
+        king.ypos, king.xpos = king_position
+        rook.ypos, rook.xpos = rook_position
+        return king_is_safe
+
+    def castleKing(self, king, destination_column, active_colour):
+        direction = 1 if destination_column > king.xpos else -1
+        is_kingside = direction == (1 if active_colour == "w" else -1)
+        if is_kingside:
+            rook_column = 7 if active_colour == "w" else 0
+        else:
+            rook_column = 0 if active_colour == "w" else 7
+
+        rook = self.board[7][rook_column]
+        rook_destination_column = destination_column - direction
+        self.board[7][king.xpos] = self.empty
+        self.board[7][rook_column] = self.empty
+        self.board[7][destination_column] = king
+        self.board[7][rook_destination_column] = rook
+        king.ypos, king.xpos = 7, destination_column
+        rook.ypos, rook.xpos = 7, rook_destination_column
 
     def moveKeepsKingSafe(
         self, piece, target_row, target_column, active_colour, captured_position
