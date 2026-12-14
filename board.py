@@ -28,6 +28,13 @@ class board():
             return False
         return not self.hasLegalMove(players, player_index)
 
+    def getGameStatus(self, players, player_index):
+        active_colour = players[player_index].colour
+        is_in_check = self.isInCheck(active_colour)
+        if not self.hasLegalMove(players, player_index):
+            return "checkmate" if is_in_check else "stalemate"
+        return "check" if is_in_check else None
+
     def expireEnPassantRights(self, moved_piece):
         for row in self.board:
             for piece in row:

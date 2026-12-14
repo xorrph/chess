@@ -25,57 +25,74 @@ class ChessPiece:
         self, destination, origin_notation, players, player_index, board_grid, game_board
     ):
         board_grid = game_board.board
-        destination_position = wb(players[player_index].colour, destination)
-        if destination == origin_notation:
+        active_colour = players[player_index].colour
+        destination_position = wb(active_colour, destination)
+        if destination == origin_notation or not destination_position:
             return False
-        if players[player_index].colour != board_grid[self.ypos][self.xpos].colour:
-            return False
-        if not destination_position:
+        if active_colour != board_grid[self.ypos][self.xpos].colour:
             return False
 
         row, column = destination_position
         original_board = listCopy(board_grid)
         original_position = (self.ypos, self.xpos)
         captured_piece = board_grid[row][column]
-        if self.enPassant(row, column, board_grid):
-            self.move(row, column, board_grid)
-            return True
+        if captured_piece != EMPTY and (
+            captured_piece.colour == active_colour or isinstance(captured_piece, King)
+        ):
+            return False
 
-        if board_grid[self.ypos][self.xpos].sym == " K ":
+        pawn_state = None
+        if isinstance(self, Pawn):
+            pawn_state = (self.has_moved, self.can_be_captured_en_passant)
+
+        en_passant = isinstance(self, Pawn) and game_board.isEnPassantMove(
+            self, row, column
+        )
+        if en_passant:
+            board_grid[row + 1][column] = EMPTY
+            self.move(row, column, board_grid)
+            move_result = "Pawn"
+        elif isinstance(self, King):
             move_result = self.checkMove(
                 row, column, board_grid, game_board, players, player_index
             )
         else:
             move_result = self.checkMove(row, column, board_grid)
 
-        game_board.updatePos()
-        game_board.updateVis(players, player_index)
-        if players[player_index].check:
-            game_board.pM = [[], []]
-            game_board.board = listCopy(original_board)
-            board_grid = listCopy(original_board)
+        if not move_result:
+            board_grid[:] = original_board
             game_board.updatePos()
-            game_board.updateVis(players, player_index)
-            players[player_index].check = False
+            if pawn_state is not None:
+                self.has_moved, self.can_be_captured_en_passant = pawn_state
             return False
 
-        if move_result:
-            game_board.board = board_grid
-            game_board.updateCastlingRights(
-                players,
-                player_index,
-                self,
-                original_position,
-                captured_piece,
-                (row, column),
-            )
-            game_board.updateVis(players, player_index)
-            print(
-                move_result,
-                " moves from " + origin_notation + " to " + destination,
-            )
-            return True
-        return False
+        game_board.updatePos()
+        if game_board.isInCheck(active_colour):
+            board_grid[:] = original_board
+            game_board.updatePos()
+            if pawn_state is not None:
+                self.has_moved, self.can_be_captured_en_passant = pawn_state
+            king = game_board.findKing(active_colour)
+            players[player_index].check = game_board.isInCheck(active_colour)
+            if king is not None:
+                king.check = players[player_index].check
+            return False
+
+        game_board.updateCastlingRights(
+            players,
+            player_index,
+            self,
+            original_position,
+            captured_piece,
+            (row, column),
+        )
+        players[player_index].check = False
+        game_board.updateVis(players, player_index)
+        print(
+            move_result,
+            " moves from " + origin_notation + " to " + destination,
+        )
+        return True
 
     def enPassant(self, row, column, board_grid):
         if row + 1 <= 7:
@@ -386,24 +403,12 @@ class King(ChessPiece):
                 return "King"
             return False
 
-        # The king position is mirrored because the board is flipped between turns.
-        mirrored_king_position = (7 - self.xpos, 7 - self.ypos)
-        if mirrored_king_position in game_board.pM[player_index]:
-            print("Your King is in check")
-            players[player_index].check = True
-            self.check = True
+        if max(abs(row - self.ypos), abs(column - self.xpos)) != 1:
             return False
-        if abs(row - self.ypos) == 1 or abs(column - self.xpos) == 1:
-            if (row, column) in game_board.pM[1 - player_index]:
-                print("Your King is blocked")
-                return False
-            self.move(row, column, board_grid)
-            return "King"
-        return False
+        self.move(row, column, board_grid)
+        return "King"
 
     def posMoves(self, game_board, board_grid, players, player_index):
-        mirrored_king_position = (7 - self.xpos, 7 - self.ypos)
-        print(mirrored_king_position)
-        if mirrored_king_position in game_board.pM[1 - player_index]:
-            players[player_index].check = True
-            self.check = True
+        if self.colour == players[player_index].colour:
+            self.check = game_board.isInCheck(self.colour)
+            players[player_index].check = self.check
