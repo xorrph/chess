@@ -345,14 +345,16 @@ class Queen(ChessPiece):
         self.rook = Rook(self.ypos, self.xpos, self.colour)
         self.bishop = Bishop(self.ypos, self.xpos, self.colour)
 
-    def checkMove(self, row, column, board_grid):
-        if self.rook.checkMove(row, column, board_grid):
-            self.ypos, self.xpos = self.rook.ypos, self.rook.xpos
-            self.bishop.ypos, self.bishop.xpos = self.rook.ypos, self.rook.xpos
+    def checkMove(self, row, column, board_grid, capture_only=False):
+        if self.rook.checkMove(row, column, board_grid, capture_only):
+            if not capture_only:
+                self.ypos, self.xpos = self.rook.ypos, self.rook.xpos
+                self.bishop.ypos, self.bishop.xpos = self.rook.ypos, self.rook.xpos
             return "Queen"
-        if self.bishop.checkMove(row, column, board_grid):
-            self.ypos, self.xpos = self.bishop.ypos, self.bishop.xpos
-            self.rook.ypos, self.rook.xpos = self.bishop.ypos, self.bishop.xpos
+        if self.bishop.checkMove(row, column, board_grid, capture_only):
+            if not capture_only:
+                self.ypos, self.xpos = self.bishop.ypos, self.bishop.xpos
+                self.rook.ypos, self.rook.xpos = self.bishop.ypos, self.bishop.xpos
             return "Queen"
 
     def posMoves(self, game_board, board_grid, players, player_index):

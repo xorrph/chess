@@ -22,6 +22,179 @@ class board():
             self.board[6][column] = Pawn(6, column, "w")
             self.board[7][column] = piece_type(7, column, "w")
 
+    def isStalemate(self, players, player_index):
+        active_colour = players[player_index].colour
+        if self.isInCheck(active_colour):
+            return False
+        return not self.hasLegalMove(players, player_index)
+
+    def expireEnPassantRights(self, moved_piece):
+        for row in self.board:
+            for piece in row:
+                if isinstance(piece, Pawn) and piece is not moved_piece:
+                    piece.can_be_captured_en_passant = False
+
+    def isInCheck(self, colour):
+        king = self.findKing(colour)
+        if king is None:
+            return False
+
+        attacking_colour = "b" if colour == "w" else "w"
+        return self.isSquareAttacked(
+            king.ypos, king.xpos, attacking_colour, colour
+        )
+
+    def hasLegalMove(self, players, player_index):
+        active_colour = players[player_index].colour
+        for row in range(8):
+            for column in range(8):
+                piece = self.board[row][column]
+                if piece == self.empty or piece.colour != active_colour:
+                    continue
+
+                for target_row in range(8):
+                    for target_column in range(8):
+                        if (target_row, target_column) == (row, column):
+                            continue
+
+                        target = self.board[target_row][target_column]
+                        if target != self.empty and target.colour == active_colour:
+                            continue
+                        if isinstance(target, King):
+                            continue
+
+                        en_passant = self.isEnPassantMove(
+                            piece, target_row, target_column
+                        )
+                        if isinstance(piece, Pawn):
+                            if target_row != piece.ypos - 1:
+                                continue
+                            if target_column == piece.xpos:
+                                if target != self.empty:
+                                    continue
+                            elif target == self.empty and not en_passant:
+                                continue
+
+                            previous_en_passant_state = (
+                                piece.can_be_captured_en_passant
+                            )
+                            move_is_valid = piece.checkMove(
+                                target_row, target_column, self.board, True
+                            )
+                            piece.can_be_captured_en_passant = (
+                                previous_en_passant_state
+                            )
+                            if not move_is_valid and not en_passant:
+                                continue
+                        elif isinstance(piece, King):
+                            if (
+                                abs(target_row - row) > 1
+                                or abs(target_column - column) > 1
+                            ):
+                                continue
+                        elif not piece.checkMove(
+                            target_row, target_column, self.board, True
+                        ):
+                            continue
+
+                        captured_position = (
+                            (target_row + 1, target_column)
+                            if en_passant
+                            else (target_row, target_column)
+                        )
+                        if self.moveKeepsKingSafe(
+                            piece,
+                            target_row,
+                            target_column,
+                            active_colour,
+                            captured_position,
+                        ):
+                            return True
+        return False
+
+    def isEnPassantMove(self, piece, row, column):
+        if not isinstance(piece, Pawn):
+            return False
+        if row != piece.ypos - 1 or abs(column - piece.xpos) != 1:
+            return False
+        if row + 1 > 7:
+            return False
+
+        adjacent_piece = self.board[row + 1][column]
+        return (
+            adjacent_piece != self.empty
+            and isinstance(adjacent_piece, Pawn)
+            and adjacent_piece.colour != piece.colour
+            and adjacent_piece.can_be_captured_en_passant
+        )
+
+    def moveKeepsKingSafe(
+        self, piece, target_row, target_column, active_colour, captured_position
+    ):
+        # Test each move on a temporary position so pinned pieces cannot count as legal.
+        original_board = [row[:] for row in self.board]
+        original_position = (piece.ypos, piece.xpos)
+        queen_piece_positions = None
+        if isinstance(piece, Queen):
+            queen_piece_positions = (
+                (piece.rook.ypos, piece.rook.xpos),
+                (piece.bishop.ypos, piece.bishop.xpos),
+            )
+
+        self.board[original_position[0]][original_position[1]] = self.empty
+        self.board[captured_position[0]][captured_position[1]] = self.empty
+        self.board[target_row][target_column] = piece
+        piece.ypos = target_row
+        piece.xpos = target_column
+        if isinstance(piece, Queen):
+            piece.rook.ypos = target_row
+            piece.rook.xpos = target_column
+            piece.bishop.ypos = target_row
+            piece.bishop.xpos = target_column
+
+        king = self.findKing(active_colour)
+        opponent_colour = "b" if active_colour == "w" else "w"
+        keeps_king_safe = king is not None and not self.isSquareAttacked(
+            king.ypos, king.xpos, opponent_colour, active_colour
+        )
+
+        self.board[:] = original_board
+        piece.ypos, piece.xpos = original_position
+        if queen_piece_positions is not None:
+            (piece.rook.ypos, piece.rook.xpos) = queen_piece_positions[0]
+            (piece.bishop.ypos, piece.bishop.xpos) = queen_piece_positions[1]
+        return keeps_king_safe
+
+    def isSquareAttacked(self, row, column, attacking_colour, active_colour):
+        for piece_row in self.board:
+            for piece in piece_row:
+                if piece == self.empty or piece.colour != attacking_colour:
+                    continue
+
+                if isinstance(piece, Pawn):
+                    # The board is rotated for each turn, so only the active side moves up.
+                    pawn_direction = -1 if piece.colour == active_colour else 1
+                    if (
+                        row - piece.ypos == pawn_direction
+                        and abs(column - piece.xpos) == 1
+                    ):
+                        return True
+                elif isinstance(piece, King):
+                    if (
+                        max(abs(row - piece.ypos), abs(column - piece.xpos)) == 1
+                    ):
+                        return True
+                elif piece.checkMove(row, column, self.board, True):
+                    return True
+        return False
+
+    def findKing(self, colour):
+        for row in self.board:
+            for piece in row:
+                if isinstance(piece, King) and piece.colour == colour:
+                    return piece
+        return None
+
     def displaySingleBoard(self,user):
         count = 8
         space = "     "

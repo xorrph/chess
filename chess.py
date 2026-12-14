@@ -39,13 +39,16 @@ def main():
         while not bd[oY][oX].preCheck(m[2:], m[:2], players, p, bd, b):
             m = input("Invalid move, enter a move in the format 'm0m1': ")
             oY, oX = wb(players[p].colour, m[:2])
+        destination_y, destination_x = wb(players[p].colour, m[2:])
+        moved_piece = b.board[destination_y][destination_x]
+        b.expireEnPassantRights(moved_piece)
         b.updateVis(players, p)
         b.displaySingleBoard(players[p].colour)
         b.flipBoard()
         p = 1 - p
-        if bd[oY][oX] != b.empty:
-            if bd[oY][oX].sym == " P " and p == 1:
-                bd[oY][oX].can_be_captured_en_passant = False
+        if b.isStalemate(players, p):
+            print("Stalemate: the game is a draw.")
+            break
         print(p)
     input()
 
